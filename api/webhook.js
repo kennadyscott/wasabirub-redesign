@@ -249,7 +249,7 @@ For external use only. Use only as directed.
     <p style="margin:20px 0 4px"><b>Shipping to</b></p>
     <p style="margin:0 0 18px;white-space:pre-line;color:${MUTE}">${esc(v.shipName)}\n${esc(v.shipAddr)}</p>
   </div>
-  <p style="margin:0;padding:14px 24px 4px;text-align:center;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0f1d33">Pharmacist formulated &nbsp;&middot;&nbsp; TruShield certified &nbsp;&middot;&nbsp; Free shipping over $75</p>
+  <p style="margin:0;padding:14px 24px 4px;text-align:center;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0f1d33">Pharmacist formulated &nbsp;&middot;&nbsp; TruShield certified &nbsp;&middot;&nbsp; Free shipping on all orders</p>
   <p style="margin:0;padding:4px 24px 18px;text-align:center;color:${MUTE};font-size:13px">Questions? Just reply &mdash; our team will answer.</p>
   <div style="background:#07100d;padding:18px 24px;color:#aab7b1;font-size:12px;line-height:1.55">
     <p style="margin:0 0 6px;color:#ffffff;font-weight:900;font-size:11px;letter-spacing:.12em;text-transform:uppercase">Formulated by sports pharmacists. Trusted by athletes.</p>

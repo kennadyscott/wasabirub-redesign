@@ -4,8 +4,9 @@ const CATALOG = {
   original: {
     name: "WasabiRub™",
     description: "4 oz OTC topical gel",
-    cents: 2995,
-    env: "STRIPE_PRICE_ORIGINAL",
+    cents: 3499,
+    /* Priced inline (no STRIPE_PRICE_* env) so this $34.99 is the authoritative
+       charge — a stale Stripe Price env can't quietly override it. */
   },
   "super-hot": {
     name: "WasabiRub™ Super Hot",
@@ -48,9 +49,6 @@ const CATALOG = {
   },
 };
 
-/* Bundle/duo SKUs never qualify for the over-$75 free-shipping threshold. */
-const BUNDLE_IDS = new Set(["fire-ice-duo", "og-heat-duo", "recovery-duo", "team-trifecta"]);
-const FREE_SHIP_OVER_CENTS = 7500; // orders over $75 (non-bundle) ship free
 
 const MAX_QTY = 20;
 
@@ -135,16 +133,9 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  /* Shipping: $7.99 flat, free only when the order is over $75 AND has no
-     bundle. Computed here because Stripe fixes shipping at session creation. */
-  let subtotalCents = 0, hasBundle = false;
-  for (const id of Object.keys(merged)) {
-    subtotalCents += CATALOG[id].cents * merged[id];
-    if (BUNDLE_IDS.has(id)) hasBundle = true;
-  }
-  const freeShipping = !hasBundle && subtotalCents > FREE_SHIP_OVER_CENTS;
-  const shipAmount = freeShipping ? 0 : 799;
-  const shipLabel = freeShipping ? "Free shipping" : "Standard shipping";
+  /* Free shipping on every order. */
+  const shipAmount = 0;
+  const shipLabel = "Free shipping";
 
   const line_items = Object.keys(merged).map(function (id) {
     const product = CATALOG[id];
@@ -186,7 +177,7 @@ module.exports = async function handler(req, res) {
       shipping_address_collection: { allowed_countries: ["US"] },
       custom_text: {
         shipping_address: {
-          message: "Free shipping over $75 is for individual items only. Bundle and duo orders ship at the flat $7.99 rate.",
+          message: "Free shipping on every U.S. order.",
         },
       },
       shipping_options: [

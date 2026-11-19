@@ -78,7 +78,7 @@
   var CATALOG = {
     original: {
       name: "WasabiRub™",
-      price: 29.95,
+      price: 34.99,
       thumb: "assets/wr-wasabirub-thumb.png",
       href: "wasabirub.html",
     },
@@ -229,19 +229,9 @@
     return n;
   }
 
-  /* Shipping: $7.99 flat, free on orders over $75 -- but never on bundles. */
-  var BUNDLE_IDS = { "fire-ice-duo": 1, "og-heat-duo": 1, "recovery-duo": 1, "team-trifecta": 1 };
-  var FREE_SHIP_OVER = 75;
-
-  function hasBundle(cart) {
-    return Object.keys(cart).some(function (id) { return cart[id] > 0 && BUNDLE_IDS[id]; });
-  }
-
-  function shipNote(cart) {
-    if (hasBundle(cart)) return "$7.99 flat-rate shipping, added at checkout.";
-    var sub = subtotal(cart);
-    if (sub > FREE_SHIP_OVER) return "Free shipping unlocked — your order is over $75.";
-    return "$7.99 shipping — you’re " + money(FREE_SHIP_OVER - sub) + " from free shipping.";
+  /* Free shipping on every order. */
+  function shipNote() {
+    return "Free shipping on every order.";
   }
 
   function ensureUi() {

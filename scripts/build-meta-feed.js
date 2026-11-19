@@ -14,7 +14,7 @@ const path = require("path");
 const SITE = "https://wasabirub.com";
 const BRAND = "WasabiRub";
 const CATEGORY = "Health & Beauty > Health Care"; // Google product taxonomy
-const SHIPPING = "US:::7.99 USD"; // flat-rate shipping (country:region:service:price)
+const SHIPPING = "US:::0 USD"; // flat-rate shipping (country:region:service:price)
 
 const PRODUCTS = [
   {
@@ -22,7 +22,7 @@ const PRODUCTS = [
     title: "WasabiRub Original — 4 oz OTC Topical Pain-Relief Gel",
     description:
       "WasabiRub Original is a 4 oz over-the-counter topical gel that delivers balanced cooling and warming relief for minor muscle and joint aches. Formulated by sports pharmacists.",
-    price: 29.95,
+    price: 34.99,
     link: "wasabirub.html",
     image: "assets/wr-wasabirub.png",
   },
