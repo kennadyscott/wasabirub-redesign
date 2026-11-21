@@ -1,4 +1,5 @@
 const Stripe = require("stripe");
+const { bfOn } = require("./_black-friday");
 
 /* Stripe signs the webhook with the RAW request body, so Vercel's automatic
    JSON body-parsing must be OFF for this function (see config at the bottom). */
@@ -104,7 +105,7 @@ function orderView(session) {
   const when = new Date((session.created || Date.now() / 1000) * 1000).toLocaleString("en-US");
 
   const linesText = items.map((li) =>
-    `  ${li.quantity} x ${li.description || "Item"}  —  ${money(li.amount_subtotal, cur)}`).join("\n");
+    `  ${li.quantity} x ${li.description || "Item"}  —  ${li.amount_subtotal === 0 ? "Free" : money(li.amount_subtotal, cur)}`).join("\n");
   const sumText = [`  Subtotal:  ${money(subtotal, cur)}`];
   if (discount > 0) sumText.push(`  Discount${promo ? " (" + promo + ")" : ""}:  -${money(discount, cur)}`);
   sumText.push(`  Shipping:  ${shipping > 0 ? money(shipping, cur) : "Free"}`);
@@ -114,7 +115,7 @@ function orderView(session) {
   const itemRows = items.map((li) => `<tr>
       <td style="padding:6px 14px 6px 0;vertical-align:top">${esc(li.quantity)} &times;</td>
       <td style="padding:6px 14px 6px 0">${esc(li.description || "Item")}</td>
-      <td style="padding:6px 0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${esc(money(li.amount_subtotal, cur))}</td>
+      <td style="padding:6px 0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${li.amount_subtotal === 0 ? "Free" : esc(money(li.amount_subtotal, cur))}</td>
     </tr>`).join("");
   const sumRow = (label, val, o) => `<tr>
       <td colspan="2" style="padding:3px 14px 3px 0;text-align:right;${o && o.bold ? "font-weight:bold;border-top:1px solid #e6e9ec;padding-top:8px" : "color:#4b5560"}">${label}</td>
@@ -133,7 +134,7 @@ function orderView(session) {
     referral = MAP[cf.dropdown.value] || cf.dropdown.value;
   }
 
-  return { cur, cust, shipName, shipAddr, orderNo, when, total, referral, linesText, sumText, itemRows, summaryHtml };
+  return { cur, cust, shipName, shipAddr, orderNo, when, total, shipping, referral, linesText, sumText, itemRows, summaryHtml };
 }
 
 async function resendSend(body) {
@@ -249,7 +250,7 @@ For external use only. Use only as directed.
     <p style="margin:20px 0 4px"><b>Shipping to</b></p>
     <p style="margin:0 0 18px;white-space:pre-line;color:${MUTE}">${esc(v.shipName)}\n${esc(v.shipAddr)}</p>
   </div>
-  <p style="margin:0;padding:14px 24px 4px;text-align:center;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0f1d33">Pharmacist formulated &nbsp;&middot;&nbsp; TruShield certified &nbsp;&middot;&nbsp; Free shipping on all orders</p>
+  <p style="margin:0;padding:14px 24px 4px;text-align:center;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0f1d33">Pharmacist formulated &nbsp;&middot;&nbsp; TruShield certified${v.shipping > 0 || bfOn(Date.now()) ? "" : " &nbsp;&middot;&nbsp; Free shipping on all orders"}</p>
   <p style="margin:0;padding:4px 24px 18px;text-align:center;color:${MUTE};font-size:13px">Questions? Just reply &mdash; our team will answer.</p>
   <div style="background:#07100d;padding:18px 24px;color:#aab7b1;font-size:12px;line-height:1.55">
     <p style="margin:0 0 6px;color:#ffffff;font-weight:900;font-size:11px;letter-spacing:.12em;text-transform:uppercase">Formulated by sports pharmacists. Trusted by athletes.</p>

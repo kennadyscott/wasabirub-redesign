@@ -120,6 +120,28 @@
     },
   };
 
+  /* BF-DEAL:START -- word for word the same in api/_black-friday.js and assets/js/cart.js.
+     Jessie's Black Friday deals (Nov 23-30, 2026). The cart gets the ONE deal that
+     saves the most; deal orders pay flat shipping; bundles are not part of a deal. */
+  var BF_START = Date.UTC(2026, 10, 23, 5); /* Mon Nov 23, midnight Eastern */
+  var BF_END = Date.UTC(2026, 11, 1, 5); /* Tue Dec 1, midnight Eastern: the end of Cyber Monday */
+  var BF_SHIP = 799;
+  var BF_JAR = { original: 3499, "super-hot": 3995, "super-cold": 3995 };
+  function bfOn(now) { return now >= BF_START && now < BF_END; }
+  function bfUnit(id, pct) { return Math.round(BF_JAR[id] * (100 - pct) / 100); }
+  function bfDeal(cart, now) {
+    if (!bfOn(now)) return null;
+    var o = cart.original || 0, h = cart["super-hot"] || 0, c = cart["super-cold"] || 0;
+    var jars = o + h + c;
+    var pct = jars >= 3 ? 25 : jars === 2 ? 20 : 0;
+    var pctSaved = pct ? o * (BF_JAR.original - bfUnit("original", pct)) + h * (BF_JAR["super-hot"] - bfUnit("super-hot", pct)) + c * (BF_JAR["super-cold"] - bfUnit("super-cold", pct)) : 0;
+    var freeSaved = h > 0 && o + c > 0 ? BF_JAR["super-hot"] : 0;
+    if (!pctSaved && !freeSaved) return null;
+    if (freeSaved >= pctSaved) return { key: "free-super-hot", label: "Black Friday: free Super Hot", saved: freeSaved, pct: 0, freeHot: true };
+    return { key: pct + "-off", label: "Black Friday: " + pct + "% off " + jars + " jars", saved: pctSaved, pct: pct, freeHot: false };
+  }
+  /* BF-DEAL:END */
+
   function load() {
     try {
       var raw = localStorage.getItem(KEY);
@@ -229,9 +251,68 @@
     return n;
   }
 
-  /* Free shipping on every order. */
-  function shipNote() {
-    return "Free shipping on every order.";
+  /* Free shipping on every order, except a Black Friday deal order. */
+  function shipNote(cart) {
+    if (bfDealFor(cart)) return "Your deal ships for $7.99.";
+    return bfOn(bfNow()) ? "This order ships free." : "Free shipping on every order.";
+  }
+
+  /* Black Friday in the cart. The server decides the real price (api/checkout.js);
+     this shows the shopper the same numbers. ?bf=1 previews it on localhost only. */
+  function bfNow() {
+    var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    return local && /[?&]bf=1\b/.test(location.search) ? BF_START : Date.now();
+  }
+  function bfDealFor(cart) { return bfDeal(cart, bfNow()); }
+  function bfNudge(cart) {
+    /* Only for a cart with no deal yet. Once 20% or 25% is on, a "free" jar would
+       swap that deal out and the shopper would pay more. */
+    if (!bfOn(bfNow()) || bfDealFor(cart)) return "";
+    var o = cart.original || 0, h = cart["super-hot"] || 0, c = cart["super-cold"] || 0;
+    if (!o && !h && !c) return "";
+    if (!h) {
+      var withHot = bfDeal({ original: o, "super-hot": 1, "super-cold": c }, bfNow());
+      return withHot && withHot.freeHot ? '<button class="wr-bf-nudge" type="button" data-bf-add>+ Add your free Super Hot</button>' : "";
+    }
+    if (!o && !c) {
+      var withRub = bfDeal({ original: 1, "super-hot": h }, bfNow());
+      return withRub && withRub.freeHot ? '<p class="wr-bf-tip">Add a WasabiRub or Super Cold and one Super Hot is free.</p>' : "";
+    }
+    return "";
+  }
+  function totalsHtml(cart) {
+    var d = bfDealFor(cart);
+    return bfNudge(cart) +
+      (d ? '<div class="wr-bf-row"><span>' + d.label + "</span><span>&minus;" + money(d.saved / 100) + "</span></div>" : "") +
+      '<div class="wr-drawer-sub"><span>Subtotal</span><span>' + money(subtotal(cart) - (d ? d.saved / 100 : 0)) + "</span></div>";
+  }
+  function bfBanner() {
+    if (document.getElementById("wr-bf")) return;
+    var b = document.createElement("a");
+    b.id = "wr-bf";
+    b.href = "wasabirub-shop.html";
+    b.innerHTML = "<b>Black Friday</b><span>Buy a WasabiRub or Super Cold, get a Super Hot free</span><span>2 jars 20% off</span><span>3 jars 25% off</span><small>Through Nov 30. Deal orders ship for $7.99.</small>";
+    document.body.insertBefore(b, document.body.firstChild);
+  }
+  /* While the sale runs, "free shipping on every order" is not true. These put
+     the wording back by themselves the moment the sale ends. */
+  function bfCopy() {
+    var re = /free shipping (?:on (?:all|every) orders?|in the united states)/gi;
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n, hits = [];
+    while ((n = w.nextNode())) { re.lastIndex = 0; if (re.test(n.nodeValue)) hits.push(n); }
+    hits.forEach(function (t) {
+      t.nodeValue = t.nodeValue.replace(re, function (m) {
+        return m === m.toUpperCase() ? "FREE SHIPPING ON NON-DEAL ORDERS" : "Free shipping on non-deal orders";
+      });
+    });
+    document.querySelectorAll(".sr-strip-in, .shipstrip").forEach(function (el) {
+      el.innerHTML = "<b>Black Friday, through Nov 30:</b> <span>deal orders ship for $7.99. All other U.S. orders ship free.</span>";
+    });
+    document.querySelectorAll("p").forEach(function (p) {
+      if (/^Shipping is free on every order/i.test(p.textContent.trim())) {
+        p.innerHTML = "Through Nov 30, orders using a Black Friday deal ship for <b>$7.99</b>. All other orders within the United States ship <b>free</b>.";
+      }
+    });
   }
 
   function ensureUi() {
@@ -312,10 +393,8 @@
         foot.hidden = false;
         foot.innerHTML =
           '<p class="wr-drawer-err" id="wr-cart-err" hidden></p>' +
-          '<div class="wr-drawer-sub"><span>Subtotal</span><span>' +
-          money(subtotal(cart)) +
-          "</span></div>" +
-          '<p class="wr-drawer-note">' + shipNote(load()) + ' Taxes calculated if applicable.</p>' +
+          totalsHtml(cart) +
+          '<p class="wr-drawer-note">' + shipNote(cart) + ' Taxes calculated if applicable.</p>' +
           emailHtml("drawer") +
           '<button class="wr-drawer-checkout" type="button" data-cart-checkout>Checkout</button>' +
           '<a class="wr-drawer-shop" href="wasabirub-shop.html">Continue shopping</a>';
@@ -330,10 +409,8 @@
         ? linesHtml(cart) +
           '<div class="cart-page-foot">' +
           '<p class="wr-drawer-err" id="wr-cart-page-err" hidden></p>' +
-          '<div class="wr-drawer-sub"><span>Subtotal</span><span>' +
-          money(subtotal(cart)) +
-          "</span></div>" +
-          '<p class="wr-drawer-note">' + shipNote(load()) + '</p>' +
+          totalsHtml(cart) +
+          '<p class="wr-drawer-note">' + shipNote(cart) + '</p>' +
           emailHtml("page") +
           '<button class="wr-drawer-checkout" type="button" data-cart-checkout>Checkout</button></div>'
         : '<div class="cart-page-empty">Your cart is empty. <a href="wasabirub-shop.html">Shop WasabiRub</a></div>';
@@ -375,7 +452,7 @@
       try {
         var cartNow = load(), ids = Object.keys(cartNow), sum = 0, count = 0;
         ids.forEach(function (k) { if (CATALOG[k]) { sum += CATALOG[k].price * cartNow[k]; count += cartNow[k]; } });
-        fbq("track", "InitiateCheckout", { content_ids: ids, content_type: "product", num_items: count, value: Math.round(sum * 100) / 100, currency: "USD" });
+        fbq("track", "InitiateCheckout", { content_ids: ids, content_type: "product", num_items: count, value: Math.round((sum - ((bfDealFor(cartNow) || { saved: 0 }).saved / 100)) * 100) / 100, currency: "USD" });
       } catch (e) {}
     }
     var err =
@@ -441,6 +518,11 @@
   }
 
   document.addEventListener("click", function (e) {
+    if (e.target.closest("[data-bf-add]")) {
+      e.preventDefault();
+      add("super-hot", 1);
+      return;
+    }
     var t = e.target.closest("[data-add-to-cart]");
     if (t) {
       e.preventDefault();
@@ -497,10 +579,14 @@
     if (e.key === "Escape") closeDrawer();
   });
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", render);
-  } else {
+  function start() {
     render();
+    if (bfOn(bfNow())) { bfBanner(); bfCopy(); }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
   }
 
   window.WasabiCart = { add: add, open: openDrawer, count: count };

@@ -1,4 +1,5 @@
 const Stripe = require("stripe");
+const bf = require("./_black-friday");
 
 const CATALOG = {
   original: {
@@ -133,28 +134,43 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  /* Free shipping on every order. */
-  const shipAmount = 0;
-  const shipLabel = "Free shipping";
+  /* Black Friday (Nov 23-30, 2026; api/_black-friday.js). The deal is priced on
+     the lines, not as a Stripe discount, because Stripe refuses a discount and
+     a promo-code box on the same session and RELIEF10 stays usable. Names stay
+     exactly the catalog's so HQ still counts each jar out of stock. */
+  const deal = bf.bfDeal(merged, Date.now());
 
-  const line_items = Object.keys(merged).map(function (id) {
+  /* Free shipping on every order, except a Black Friday deal order. */
+  const shipAmount = deal ? bf.BF_SHIP : 0;
+  const shipLabel = deal ? "Standard shipping" : "Free shipping";
+
+  const inlineLine = (product, cents, quantity, description) => ({
+    quantity: quantity,
+    price_data: {
+      currency: "usd",
+      unit_amount: cents,
+      product_data: { name: product.name, description: description },
+    },
+  });
+  const line_items = [];
+  Object.keys(merged).forEach(function (id) {
     const product = CATALOG[id];
     const priceId = process.env[product.env];
-    const quantity = merged[id];
-    if (priceId) {
-      return { price: priceId, quantity: quantity };
+    let quantity = merged[id];
+    if (deal && deal.freeHot && id === "super-hot") {
+      line_items.push(inlineLine(product, 0, 1, "Free with your Black Friday order"));
+      quantity -= 1;
+      if (!quantity) return;
     }
-    return {
-      quantity: quantity,
-      price_data: {
-        currency: "usd",
-        unit_amount: product.cents,
-        product_data: {
-          name: product.name,
-          description: product.description,
-        },
-      },
-    };
+    if (deal && deal.pct && bf.BF_JAR[id]) {
+      line_items.push(inlineLine(product, bf.bfUnit(id, deal.pct), quantity, deal.pct + "% off for Black Friday"));
+      return;
+    }
+    if (priceId) {
+      line_items.push({ price: priceId, quantity: quantity });
+      return;
+    }
+    line_items.push(inlineLine(product, product.cents, quantity, product.description));
   });
 
   const origin = siteOrigin(req);
@@ -177,7 +193,7 @@ module.exports = async function handler(req, res) {
       shipping_address_collection: { allowed_countries: ["US"] },
       custom_text: {
         shipping_address: {
-          message: "Free shipping on every U.S. order.",
+          message: deal ? "Your Black Friday deal ships for $7.99." : bf.bfOn(Date.now()) ? "This order ships free." : "Free shipping on every U.S. order.",
         },
       },
       shipping_options: [
@@ -220,6 +236,11 @@ module.exports = async function handler(req, res) {
       expires_at: Math.floor(Date.now() / 1000) + 2 * 60 * 60,
       after_expiration: { recovery: { enabled: true, allow_promotion_codes: true } },
     };
+
+    if (deal) {
+      params.metadata.deal = deal.key;
+      params.payment_intent_data.metadata.deal = deal.key;
+    }
 
     /* Promotional consent, so an abandoned cart keeps the shopper's email for
        HQ's reminders (Stripe returns it on expiry only for shoppers who opted
