@@ -1,3 +1,15 @@
+/* Influencer attribution. Remember ?ref=<handle> from the landing URL for 30
+   days so an order can be credited to the link that brought the shopper in
+   (e.g. wasabirub.com/?ref=katie). Runs for every visitor, before anything else. */
+(function () {
+  try {
+    var r = new URLSearchParams(location.search).get("ref");
+    if (!r) return;
+    r = r.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+    if (r) localStorage.setItem("wr_ref", JSON.stringify({ r: r, t: Date.now() }));
+  } catch (e) {}
+})();
+
 /* A/B test + first-party analytics beacon. Reads the wr_ab cookie the Edge
    middleware sets, reports the variant to GA4, and — once the test is running —
    sends HQ a per-session signal: the traffic source at landing and the engaged
@@ -367,7 +379,35 @@
     if (e.target && e.target.matches && e.target.matches("[data-co-optin]")) {
       try { localStorage.setItem("wr_co_optout", e.target.checked ? "0" : "1"); } catch (x) {}
     }
+    if (e.target && e.target.matches && e.target.matches("[data-co-code]")) {
+      var raw = String(e.target.value || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+      if (!raw) return;
+      var aff = AFFILIATES[raw];
+      var msg = e.target.parentNode ? e.target.parentNode.querySelector("[data-co-code-msg]") : null;
+      if (aff) { try { localStorage.setItem("wr_ref", JSON.stringify({ r: aff.ref, t: Date.now() })); } catch (x) {} render(); }
+      else if (msg) { msg.textContent = "We don’t recognize that code — your Black Friday pricing still applies automatically."; }
+    }
   });
+  /* Affiliate / creator codes — tracking only (no discount; the Black Friday deal
+     is automatic for everyone). A typed code OR a ?ref= link both credit the order
+     to a creator. Add new creators here (code -> which handle it credits). */
+  var AFFILIATES = {
+    katie: { ref: "katie", name: "Katie" }, katiebf: { ref: "katie", name: "Katie" },
+    sierra: { ref: "sierra", name: "Sierra" }, sierrabf: { ref: "sierra", name: "Sierra" }
+  };
+  function activeRef() {
+    try { var o = JSON.parse(localStorage.getItem("wr_ref") || "null"); if (o && o.r && (Date.now() - o.t) < 2592e6) return o.r; } catch (e) {}
+    return "";
+  }
+  function refName(r) { return (AFFILIATES[r] && AFFILIATES[r].name) || (r ? r.charAt(0).toUpperCase() + r.slice(1) : ""); }
+  function codeHtml(where) {
+    var r = activeRef();
+    if (r) return '<div class="wr-co-code is-on"><span class="wr-co-code-ok">✓ Code applied — you’re shopping with <b>' + refName(r) + '</b>. Your Black Friday pricing is automatic.</span></div>';
+    return '<div class="wr-co-code">' +
+      '<label class="wr-co-label" for="wr-co-code-' + where + '">Creator or referral code (optional)</label>' +
+      '<input class="wr-co-input" id="wr-co-code-' + where + '" type="text" autocomplete="off" placeholder="e.g. KATIEBF" data-co-code>' +
+      '<span class="wr-co-code-msg" data-co-code-msg></span></div>';
+  }
   function emailHtml(where) {
     var v = savedEmail().replace(/"/g, "&quot;").replace(/</g, "&lt;");
     return '<div class="wr-co-email">' +
@@ -396,6 +436,7 @@
           totalsHtml(cart) +
           '<p class="wr-drawer-note">' + shipNote(cart) + ' Taxes calculated if applicable.</p>' +
           emailHtml("drawer") +
+          codeHtml("drawer") +
           '<button class="wr-drawer-checkout" type="button" data-cart-checkout>Checkout</button>' +
           '<a class="wr-drawer-shop" href="wasabirub-shop.html">Continue shopping</a>';
       } else {
@@ -412,6 +453,7 @@
           totalsHtml(cart) +
           '<p class="wr-drawer-note">' + shipNote(cart) + '</p>' +
           emailHtml("page") +
+          codeHtml("page") +
           '<button class="wr-drawer-checkout" type="button" data-cart-checkout>Checkout</button></div>'
         : '<div class="cart-page-empty">Your cart is empty. <a href="wasabirub-shop.html">Shop WasabiRub</a></div>';
     }
@@ -480,7 +522,7 @@
       headers: { "Content-Type": "application/json" },
       /* The email from the field above (prefilled from the 10% signup); opted in
          if the box stayed ticked, or if this is the email they signed up with. */
-      body: JSON.stringify({ items: items, email: email, marketing_opt_in: optin && optin.checked ? "cart" : "", signed_up: signedUp, ab_variant: (function () { try { var m = (document.cookie.match(/(?:^|;\s*)wr_ab=(a|b)/) || [])[1]; return m === "b" ? "b_2027" : "a_control"; } catch (e) { return "a_control"; } })(), web_source: (function () { try { return sessionStorage.getItem("wr_src") || ""; } catch (e) { return ""; } })() }),
+      body: JSON.stringify({ items: items, email: email, marketing_opt_in: optin && optin.checked ? "cart" : "", signed_up: signedUp, ab_variant: (function () { try { var m = (document.cookie.match(/(?:^|;\s*)wr_ab=(a|b)/) || [])[1]; return m === "b" ? "b_2027" : "a_control"; } catch (e) { return "a_control"; } })(), web_source: (function () { try { return sessionStorage.getItem("wr_src") || ""; } catch (e) { return ""; } })(), ref: (function () { try { var o = JSON.parse(localStorage.getItem("wr_ref") || "null"); return o && o.r && (Date.now() - o.t) < 2592e6 ? o.r : ""; } catch (e) { return ""; } })() }),
     })
       .then(function (res) {
         return res.json().then(function (data) {

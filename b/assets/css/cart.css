@@ -80,6 +80,11 @@ button.primary[data-add-to-cart]:hover{background:#b71720}
 .wr-co-optin{display:flex;gap:8px;align-items:flex-start;margin:8px 0 0;font-size:12px;line-height:1.4;color:#5a6672;cursor:pointer}
 .wr-co-optin input{margin:2px 0 0;flex:0 0 auto;accent-color:var(--red,#d6202a)}
 .cart-page .wr-co-email{max-width:360px}
+.wr-co-code{margin:0 0 12px}
+.cart-page .wr-co-code{max-width:360px}
+.wr-co-code.is-on{background:#eef7e6;border:1px solid #cfe6a8;border-radius:8px;padding:10px 12px}
+.wr-co-code-ok{display:block;font-size:13px;line-height:1.45;color:#2c6650}
+.wr-co-code-msg{display:block;margin:6px 0 0;font-size:12px;line-height:1.4;color:#8a6d1a;min-height:1em}
 
 /* Black Friday, Nov 23-30, 2026 (only appears while the sale runs). */
 #wr-bf{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;padding:10px 16px;background:#0f1d33;color:#fff;font-size:13px;line-height:1.35;text-align:center;text-decoration:none}

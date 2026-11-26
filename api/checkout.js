@@ -109,6 +109,9 @@ module.exports = async function handler(req, res) {
      carried from the beacon so HQ can show conversion by source. Only known buckets. */
   const WEB_SOURCES = { facebook: 1, search: 1, direct: 1, referral: 1 };
   const webSource = WEB_SOURCES[body.web_source] ? body.web_source : "";
+  /* Influencer link: ?ref=<handle> carried from the landing URL, so HQ can
+     credit the order to the person whose link brought the shopper in. */
+  const refCode = String(body.ref || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
   const rawItems = Array.isArray(body.items) ? body.items : [];
   if (!rawItems.length) {
     res.status(400).json({ error: "Your cart is empty." });
@@ -185,10 +188,10 @@ module.exports = async function handler(req, res) {
       success_url: origin + "/order-confirmation.html?session_id={CHECKOUT_SESSION_ID}",
       cancel_url: origin + "/cart.html",
       client_reference_id: "wasabirub",
-      metadata: { source: "wasabirub.com", order_number: orderNo, ab_variant: abVariant, web_source: webSource },
+      metadata: { source: "wasabirub.com", order_number: orderNo, ab_variant: abVariant, web_source: webSource, ref: refCode },
       payment_intent_data: {
         description: `WasabiRub order ${orderNo}`,
-        metadata: { source: "wasabirub.com", order_number: orderNo, ab_variant: abVariant, web_source: webSource },
+        metadata: { source: "wasabirub.com", order_number: orderNo, ab_variant: abVariant, web_source: webSource, ref: refCode },
       },
       shipping_address_collection: { allowed_countries: ["US"] },
       custom_text: {
