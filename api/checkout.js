@@ -112,6 +112,9 @@ module.exports = async function handler(req, res) {
   /* Influencer link: ?ref=<handle> carried from the landing URL, so HQ can
      credit the order to the person whose link brought the shopper in. */
   const refCode = String(body.ref || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+  /* HQ trackable links (?l=): the last and first link the shopper came through, 180 days. */
+  const linkCode = (v) => { const c = String(v || "").toLowerCase(); return /^[a-z0-9]{4,12}$/.test(c) ? c : ""; };
+  const link = linkCode(body.link), firstLink = linkCode(body.first_link);
   const rawItems = Array.isArray(body.items) ? body.items : [];
   if (!rawItems.length) {
     res.status(400).json({ error: "Your cart is empty." });
@@ -188,10 +191,10 @@ module.exports = async function handler(req, res) {
       success_url: origin + "/order-confirmation.html?session_id={CHECKOUT_SESSION_ID}",
       cancel_url: origin + "/cart.html",
       client_reference_id: "wasabirub",
-      metadata: { source: "wasabirub.com", order_number: orderNo, ab_variant: abVariant, web_source: webSource, ref: refCode },
+      metadata: { source: "wasabirub.com", order_number: orderNo, ab_variant: abVariant, web_source: webSource, ref: refCode, link, first_link: firstLink },
       payment_intent_data: {
         description: `WasabiRub order ${orderNo}`,
-        metadata: { source: "wasabirub.com", order_number: orderNo, ab_variant: abVariant, web_source: webSource, ref: refCode },
+        metadata: { source: "wasabirub.com", order_number: orderNo, ab_variant: abVariant, web_source: webSource, ref: refCode, link, first_link: firstLink },
       },
       shipping_address_collection: { allowed_countries: ["US"] },
       custom_text: {

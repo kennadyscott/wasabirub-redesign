@@ -1,14 +1,39 @@
-/* Influencer attribution. Remember ?ref=<handle> from the landing URL for 30
-   days so an order can be credited to the link that brought the shopper in
-   (e.g. wasabirub.com/?ref=katie). Runs for every visitor, before anything else. */
+/* Attribution, remembered for 180 days (HQ, 1 Dec 2026: "even if something
+   comes 3 months later, we know where it came from"). Runs for every visitor,
+   before anything else.
+   - ?ref=<handle>  a creator's link (wasabirub.com/?ref=katie)
+   - ?l=<code>      an HQ trackable link (Marketing -> Trackable Links). The last
+                    and the first link are both kept; the visit is counted in HQ. */
+var WR_ATTR_MS = 15552e6; /* 180 days */
 (function () {
   try {
-    var r = new URLSearchParams(location.search).get("ref");
-    if (!r) return;
-    r = r.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+    var q = new URLSearchParams(location.search);
+    var r = (q.get("ref") || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
     if (r) localStorage.setItem("wr_ref", JSON.stringify({ r: r, t: Date.now() }));
+    var l = (q.get("l") || "").toLowerCase();
+    if (/^[a-z0-9]{4,12}$/.test(l)) {
+      var now = Date.now(), prev = null;
+      try { prev = JSON.parse(localStorage.getItem("wr_link") || "null"); } catch (x) {}
+      var first = prev && prev.first && (now - prev.first.t) < WR_ATTR_MS ? prev.first : { c: l, t: now };
+      localStorage.setItem("wr_link", JSON.stringify({ last: { c: l, t: now }, first: first }));
+      var seen = "";
+      try { seen = sessionStorage.getItem("wr_link_seen") || ""; } catch (x) {}
+      if (seen !== l) {
+        try { sessionStorage.setItem("wr_link_seen", l); } catch (x) {}
+        fetch("https://hq.sportpharm.com/api/l", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ code: l }), keepalive: true }).catch(function () {});
+      }
+    }
   } catch (e) {}
 })();
+function wrLinks() {
+  try {
+    var o = JSON.parse(localStorage.getItem("wr_link") || "null"), now = Date.now();
+    return {
+      link: o && o.last && (now - o.last.t) < WR_ATTR_MS ? o.last.c : "",
+      first_link: o && o.first && (now - o.first.t) < WR_ATTR_MS ? o.first.c : ""
+    };
+  } catch (e) { return { link: "", first_link: "" }; }
+}
 
 /* A/B test + first-party analytics beacon. Reads the wr_ab cookie the Edge
    middleware sets, reports the variant to GA4, and — once the test is running —
@@ -382,27 +407,37 @@
     if (e.target && e.target.matches && e.target.matches("[data-co-code]")) {
       var raw = String(e.target.value || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
       if (!raw) return;
-      var aff = AFFILIATES[raw];
-      var msg = e.target.parentNode ? e.target.parentNode.querySelector("[data-co-code-msg]") : null;
-      if (aff) { try { localStorage.setItem("wr_ref", JSON.stringify({ r: aff.ref, t: Date.now() })); } catch (x) {} render(); }
-      else if (msg) { msg.textContent = "We don’t recognize that code — your Black Friday pricing still applies automatically."; }
+      var input = e.target;
+      var msg = input.parentNode ? input.parentNode.querySelector("[data-co-code-msg]") : null;
+      loadAffiliates(function () {
+        var aff = AFFILIATES[raw];
+        if (aff) { try { localStorage.setItem("wr_ref", JSON.stringify({ r: aff.ref, t: Date.now() })); } catch (x) {} render(); }
+        else if (msg) { msg.textContent = "We don’t recognize that code." + (bfOn(bfNow()) ? " Your Black Friday pricing still applies automatically." : ""); }
+      });
     }
   });
-  /* Affiliate / creator codes — tracking only (no discount; the Black Friday deal
-     is automatic for everyone). A typed code OR a ?ref= link both credit the order
-     to a creator. Add new creators here (code -> which handle it credits). */
-  var AFFILIATES = {
-    katie: { ref: "katie", name: "Katie" }, katiebf: { ref: "katie", name: "Katie" },
-    sierra: { ref: "sierra", name: "Sierra" }, sierrabf: { ref: "sierra", name: "Sierra" }
-  };
+  /* Affiliate / creator codes — tracking only, no discount. A typed code OR a
+     ?ref= link both credit the order to a creator. The list lives in HQ
+     (Marketing -> Content Plan -> Affiliates; only Active creators): add a
+     creator there, not here. Fetched once, when a code is typed or shown. */
+  var AFFILIATES = {}, affLoaded = false, affWaiting = [];
+  function loadAffiliates(cb) {
+    if (affLoaded) { cb(); return; }
+    affWaiting.push(cb);
+    if (affWaiting.length > 1) return;
+    var done = function () { affLoaded = true; var w = affWaiting; affWaiting = []; w.forEach(function (f) { f(); }); };
+    fetch("https://hq.sportpharm.com/api/affiliates").then(function (r) { return r.json(); })
+      .then(function (j) { AFFILIATES = (j && j.codes) || {}; done(); }).catch(done);
+  }
   function activeRef() {
-    try { var o = JSON.parse(localStorage.getItem("wr_ref") || "null"); if (o && o.r && (Date.now() - o.t) < 2592e6) return o.r; } catch (e) {}
+    try { var o = JSON.parse(localStorage.getItem("wr_ref") || "null"); if (o && o.r && (Date.now() - o.t) < WR_ATTR_MS) return o.r; } catch (e) {}
     return "";
   }
   function refName(r) { return (AFFILIATES[r] && AFFILIATES[r].name) || (r ? r.charAt(0).toUpperCase() + r.slice(1) : ""); }
   function codeHtml(where) {
     var r = activeRef();
-    if (r) return '<div class="wr-co-code is-on"><span class="wr-co-code-ok">✓ Code applied — you’re shopping with <b>' + refName(r) + '</b>. Your Black Friday pricing is automatic.</span></div>';
+    if (r && !affLoaded) loadAffiliates(render);
+    if (r) return '<div class="wr-co-code is-on"><span class="wr-co-code-ok">✓ Code applied — you’re shopping with <b>' + refName(r) + '</b>.' + (bfOn(bfNow()) ? ' Your Black Friday pricing is automatic.' : '') + '</span></div>';
     return '<div class="wr-co-code">' +
       '<label class="wr-co-label" for="wr-co-code-' + where + '">Creator or referral code (optional)</label>' +
       '<input class="wr-co-input" id="wr-co-code-' + where + '" type="text" autocomplete="off" placeholder="e.g. KATIEBF" data-co-code>' +
@@ -522,7 +557,7 @@
       headers: { "Content-Type": "application/json" },
       /* The email from the field above (prefilled from the 10% signup); opted in
          if the box stayed ticked, or if this is the email they signed up with. */
-      body: JSON.stringify({ items: items, email: email, marketing_opt_in: optin && optin.checked ? "cart" : "", signed_up: signedUp, ab_variant: (function () { try { var m = (document.cookie.match(/(?:^|;\s*)wr_ab=(a|b)/) || [])[1]; return m === "b" ? "b_2027" : "a_control"; } catch (e) { return "a_control"; } })(), web_source: (function () { try { return sessionStorage.getItem("wr_src") || ""; } catch (e) { return ""; } })(), ref: (function () { try { var o = JSON.parse(localStorage.getItem("wr_ref") || "null"); return o && o.r && (Date.now() - o.t) < 2592e6 ? o.r : ""; } catch (e) { return ""; } })() }),
+      body: JSON.stringify({ items: items, email: email, marketing_opt_in: optin && optin.checked ? "cart" : "", signed_up: signedUp, ab_variant: (function () { try { var m = (document.cookie.match(/(?:^|;\s*)wr_ab=(a|b)/) || [])[1]; return m === "b" ? "b_2027" : "a_control"; } catch (e) { return "a_control"; } })(), web_source: (function () { try { return sessionStorage.getItem("wr_src") || ""; } catch (e) { return ""; } })(), ref: activeRef(), link: wrLinks().link, first_link: wrLinks().first_link }),
     })
       .then(function (res) {
         return res.json().then(function (data) {
