@@ -24,7 +24,15 @@
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Holiday promotion");
     bar.innerHTML =
-      '<a class="promo-link" href="/wasabirub-shop.html">Holiday sale \u2014 <b>20% off</b> sitewide with code <span class="promo-code">SANTA20</span> at checkout <span class="promo-arrow" aria-hidden="true">\u2192</span></a>' +
+      '<span class="promo-spark s1" aria-hidden="true">\u2744</span>' +
+      '<span class="promo-spark s2" aria-hidden="true">\u2744</span>' +
+      '<span class="promo-spark s3" aria-hidden="true">\u2744</span>' +
+      '<span class="promo-spark s4" aria-hidden="true">\u2744</span>' +
+      '<a class="promo-link" href="/wasabirub-shop.html">' +
+        '<span class="promo-emoji" aria-hidden="true">\uD83C\uDF84</span>' +
+        '<span>Holiday sale \u2014 <b>20% off</b> sitewide with code <span class="promo-code">SANTA20</span> at checkout</span>' +
+        '<span class="promo-arrow" aria-hidden="true">\u2192</span>' +
+      '</a>' +
       '<button class="promo-x" type="button" aria-label="Dismiss holiday banner">\u00d7</button>';
     document.body.insertBefore(bar, document.body.firstChild);
     var x = bar.querySelector(".promo-x");
